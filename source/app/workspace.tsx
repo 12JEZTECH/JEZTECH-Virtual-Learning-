@@ -1,5 +1,6 @@
 'use client';
 import {useTheme} from './appearance/theme';
+import {requestJson} from './network/request';
 const OnlineStudents=visibleSection(()=>import('./portals/online'));
 import {useState,useEffect,useRef,useCallback} from 'react';
 import {lazySection,visibleSection} from './lazy-section';
@@ -46,7 +47,7 @@ type Data=ModuleData&EngagementData&AssignmentData&ChatData&{accessAlerts:Access
 const blank=():Question=>({text:'',choices:['','','',''],correct:0});
 const when=(n:number|null)=>n?new Date(n).toLocaleString(): 'Any time';
 const fmt=(ms:number)=>{const sec=Math.max(0,Math.ceil(ms/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
-async function request<T=Record<string,unknown>>(body?:unknown):Promise<T>{const res=await fetch('/api/workspace',{method:body?'POST':'GET',cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const result=await res.json() as T & {error?:string};if(!res.ok)throw new Error(result.error||'Request failed');return result}
+async function request<T=Record<string,unknown>>(body?:unknown):Promise<T>{return requestJson<T>('/api/workspace',{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined})}
 export default function Workspace({portal}:{portal:'admin'|'teacher'|'student'}){
  const [manageAccount,setManageAccount]=useState<{id:string;mode:'edit'|'delete'}|null>(null);
  const {theme,setTheme}=useTheme(),dark=theme==='dark',setDark=(value:boolean)=>setTheme(value?'dark':'light');const [mobileMenu,setMobileMenu]=useState(false),[navSearch,setNavSearch]=useState(''),[speakerOpen,setSpeakerOpen]=useState(false);

@@ -1,6 +1,6 @@
 # JEZTECH Virtual Learning
 
-The latest published application source (Site version 69) is in `source/`. The older v19 ZIP is retained for reference. `SOURCE_VERSION.json` identifies the original source commit.
+The latest published application source (Site version 74) is in `source/`. The older v19 ZIP is retained for reference. `SOURCE_VERSION.json` identifies the original source commit.
 
 Live platform: https://jeztech-learning.jezreelch.chatgpt.site
 
@@ -14,7 +14,7 @@ The existing Render service points to the separate `12JEZTECH/jeztech-unified-sy
 
 ## Verification
 
-The published version passed 282 tests, TypeScript checking and a production build before its original publication. This export preserves the tracked source files without runtime secrets, learner records, or payment data.
+The published version passed 305 tests, TypeScript checking and a production build before its original publication. This export preserves the tracked source files without runtime secrets, learner records, or payment data.
 
 See `source/README.md` for application features and development guidance.
 
@@ -25,3 +25,7 @@ The free static Render entry is https://jeztech-learning-portal.onrender.com . I
 ## School workspaces
 
 School registration and login: https://jeztech-learning-portal.onrender.com/schools/ . School registration is pending platform-admin approval. School administrators invite verified-email members and manage school-scoped classes, enrolments, lessons, discussion and automatically marked assignments. Roles and composite database keys keep school data separate. Existing individual learning, live-media and global payment modules remain in their original portal; see `source/docs/school-tenancy.md` for module boundaries.
+
+## Latest corrections
+
+Version 74 bounds dashboard and school requests, gives each school list independent pagination, adds school-member name/email search and preserves typed work during refreshes. Save failures explain how to check whether a write succeeded before submitting again. Clipboard fallback permits manual invitation sharing.

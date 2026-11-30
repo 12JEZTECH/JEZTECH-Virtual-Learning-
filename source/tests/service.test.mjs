@@ -1524,6 +1524,17 @@ test('school membership and class roster pages remain bounded with more than 500
  const a=await readSchools(db,student,sid,classId,0,NOW+10),b=await readSchools(db,student,sid,classId,50,NOW+10);assert.equal(a.memberTotal,601);assert.equal(a.members.length,50);assert.equal(b.members.length,50);assert.equal(a.detail.rosterTotal,600);assert.equal(a.detail.roster.length,50);assert.equal(new Set([...a.detail.roster,...b.detail.roster].map(m=>m.student_id)).size,100);assert.equal((await readSchools(db,{id:'school-scale-0599'},sid,undefined,0,NOW+10)).classes.length,1);
 });
 
+test('school lists use independent offsets and member search stays within its school',async()=>{
+ const sid=await schoolFixture(),classId=await schoolGroup(sid,student),otherSid=await schoolFixture(student2,'Other school');
+ const user=db.sqlite.prepare("INSERT INTO users(id,email,name,role,disabled,created_at) VALUES(?,?,?,'student',0,?)"),member=db.sqlite.prepare("INSERT INTO school_members(school_id,user_id,role,status,joined_at) VALUES(?,?,'student','active',?)"),enrol=db.sqlite.prepare("INSERT INTO school_enrolments(school_id,class_id,student_id,status,created_at) VALUES(?,?,?,'active',?)");
+ for(let i=0;i<60;i++){const id='paged-'+String(i).padStart(3,'0');user.run(id,id+'@example.test',id,NOW);member.run(sid,id,NOW);enrol.run(sid,classId,id,NOW)}
+ const first=await readSchools(db,student,sid,classId,0,NOW),next=await readSchools(db,student,sid,classId,0,NOW,{memberOffset:50});
+ assert.equal(next.classes[0].id,classId);assert.deepEqual(next.detail.roster,first.detail.roster);assert.equal(next.members.length,11);assert.notEqual(next.members[0].user_id,first.members[0].user_id);
+ const found=await readSchools(db,student,sid,classId,0,NOW,{search:'paged-059@example.test'});assert.equal(found.memberTotal,1);assert.equal(found.members[0].user_id,'paged-059');assert.equal(found.classTotal,1);
+ assert.equal((await readSchools(db,student,sid,undefined,0,NOW,{search:student2.email})).memberTotal,0);
+ assert.equal((await readSchools(db,student,sid,undefined,0,NOW,{search:'%'})).memberTotal,0);
+});
+
 fs.writeFileSync('.sites-runtime/health-env-test.mjs','export const env={};');
 let schoolHealthCode=ts.transpileModule(fs.readFileSync('app/api/health/route.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replaceAll("'cloudflare:workers'","'./health-env-test.mjs'").replaceAll("'../../payments/service'","'./payment-test.mjs'");fs.writeFileSync('.sites-runtime/school-health-test.mjs',schoolHealthCode);
 const schoolHealthEnv=(await import('../.sites-runtime/health-env-test.mjs')).env,schoolHealth=await import('../.sites-runtime/school-health-test.mjs');
