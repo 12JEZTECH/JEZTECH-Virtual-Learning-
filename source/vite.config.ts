@@ -52,6 +52,9 @@ export default defineConfig(async ({ command }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    // Keep application syntax usable on older browsers that support ES modules.
+    // Browser APIs and the separately hosted sign-in page have their own requirements.
+    build: { target: "es2020" },
     server: {
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }

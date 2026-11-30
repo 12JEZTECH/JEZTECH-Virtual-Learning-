@@ -31,7 +31,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="antialiased"><AccessibilityTools/><AccessBoundary>{children}</AccessBoundary><WhatsAppContact/></body>
+      <head><script src="/browser-compat.js" /></head>
+      <body className="antialiased"><noscript><p>JavaScript is needed for sign-in and classroom tools. Enable JavaScript in your browser. <a href="/browser-help.html">Browser help</a></p></noscript><AccessibilityTools/><AccessBoundary>{children}</AccessBoundary><WhatsAppContact/></body>
     </html>
   );
 }

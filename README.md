@@ -1,6 +1,6 @@
 # JEZTECH Virtual Learning
 
-The latest published application source (Site version 78) is in `source/`. The older v19 ZIP is retained for reference. `SOURCE_VERSION.json` identifies the original source commit.
+The latest published application source (Site version 79) is in `source/`. The older v19 ZIP is retained for reference. `SOURCE_VERSION.json` identifies the original source commit.
 
 Live platform: https://jeztech-learning.jezreelch.chatgpt.site
 
@@ -14,7 +14,7 @@ The existing Render service points to the separate `12JEZTECH/jeztech-unified-sy
 
 ## Verification
 
-The published version passed 324 tests, TypeScript checking and a production build before its original publication. This export preserves the tracked source files without runtime secrets, learner records, or payment data.
+The published version passed 326 tests, TypeScript checking and a production build before its original publication. This export preserves the tracked source files without runtime secrets, learner records, or payment data.
 
 See `source/README.md` for application features and development guidance.
 
@@ -45,3 +45,7 @@ Version 77 pauses polling after an expired identity, prevents duplicate or stale
 ## Student class and subject choices
 
 Version 78 replaces teacher selection in learner registration with validated class and subject choices. Approved selections enrol into matching teaching classes across subject teachers, preserving staff exemptions, removed enrolments and legacy registrations. Teachers/admins can create classes with an automatically available topic; school lesson preparation also includes topic selection. Migration 0047 is additive and preserves existing records. See source/docs/student-study-selection.md.
+
+## Browser compatibility update
+
+ES2020 application build, secure UUID and abort timeout fallbacks, and public browser help. OpenAI sign-in remains separately hosted and requires a supported browser.
