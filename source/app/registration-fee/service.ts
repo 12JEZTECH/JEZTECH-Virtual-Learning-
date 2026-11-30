@@ -23,6 +23,7 @@ export async function mutateRegistrationFee(db:D1Database,u:User,input:z.infer<t
  await reviewStudentPayment(db,u,'registration',a,now);return {ok:true};
  }
  if(u.role!=='student')throw new AppError(403,'Student account required');await requireAdmitted(db,u);
+ const same=await st(db,'SELECT id,student_id,status FROM registration_payments WHERE receipt=?',a.receipt.toUpperCase()).first<{id:string;student_id:string;status:string}>();if(same){if(same.student_id===u.id)return {id:same.id,status:same.status,alreadyRecorded:true};throw new AppError(409,'That receipt is already recorded. Ask the administrator to check the payment.')}
  if(await st(db,"SELECT id FROM registration_payments WHERE student_id=? AND status IN ('pending','verified')",u.id).first())throw new AppError(409,'A registration payment is already pending or verified');
  const phone=a.phone.replace(/[\s+()-]/g,'');if(!/^(?:254[17]\d{8}|0[17]\d{8})$/.test(phone))throw new AppError(400,'Enter a valid Kenyan mobile number');
  const settings=(await learnerFees(db,u.id)).registrationFee;if(!settings)throw new AppError(409,'Ask the administrator to configure the registration fee');

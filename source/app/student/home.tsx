@@ -1,9 +1,10 @@
 'use client';
 import {useState} from 'react';
 import {BookOpen,Hand,MessageCircle,Send,GraduationCap,ArrowRight} from 'lucide-react';
-import ClassLinks from '../live/class-links';
-import Subjects from './subjects';
-import ClassBoard from '../classroom/board';
+import {visibleSection} from '../lazy-section';
+const ClassLinks=visibleSection(()=>import('../live/class-links'));
+const Subjects=visibleSection(()=>import('./subjects'));
+const ClassBoard=visibleSection(()=>import('../classroom/board'));
 import type {EngagementData} from '../engagement/panel';
 type Props={data:EngagementData&{user:{id:string;name:string;role:string};lessons:{id:string;title:string;unlocked:boolean}[]};run:(a:unknown,m?:string)=>Promise<boolean>;busy:boolean;navigate:(page:string)=>void;notify:(text:string)=>void;examActive:boolean};
 export default function StudentHome({data,run,busy,navigate,notify,examActive}:Props){const [question,setQuestion]=useState(''),[lesson,setLesson]=useState(''),[filter,setFilter]=useState('all');const mine=data.admissions.find(a=>a.student_id===data.user.id),raised=!!mine?.hand_raised;const questions=data.learnerQuestions.filter(q=>filter==='all'||q.status===filter);

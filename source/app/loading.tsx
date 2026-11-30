@@ -1,0 +1,1 @@
+export default function Loading(){return <main className="simple-signup" aria-busy="true" role="status"><section className="panel"><h1>JEZTECH Learning</h1><p>Opening your page…</p><p>Your account and records remain saved.</p></section></main>}

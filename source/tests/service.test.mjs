@@ -1191,14 +1191,14 @@ test('registration approval is bound to the selected student, amount and receipt
  await mutateRegistrationFee(db,admin,decision,NOW+4);
  const row=(await readRegistrationFees(db,admin)).payments.find(r=>r.id===p.id);assert.equal(row.student_id,student.id);assert.equal(row.student_email,student.email);assert.equal(row.student_class,'Grade 9');assert.equal(row.reviewer_name,admin.name);
  const audit=await db.prepare('SELECT * FROM payment_review_audit WHERE payment_id=?').bind(p.id).first();assert.equal(audit.student_id,student.id);assert.equal(audit.actor_id,admin.id);assert.equal(audit.amount,100);assert.equal(audit.status,'verified');
- await reject(mutateRegistrationFee(db,admin,decision,NOW+5),409);assert.equal(db.sqlite.prepare('SELECT COUNT(*) n FROM payment_review_audit').get().n,1);assert.equal(await refreshAccess(db,student2.id,NOW+6),null);
+ await mutateRegistrationFee(db,admin,decision,NOW+5);assert.equal(db.sqlite.prepare('SELECT COUNT(*) n FROM payment_review_audit').get().n,1);assert.equal(await refreshAccess(db,student2.id,NOW+6),null);
 });
 test('tuition review cannot activate another student or add access twice',async()=>{
  await admit();await admit(student2);await plan();const p=await mutateEngagement(db,student,{action:'claimSubscription',phone:'0712345678',receipt:'RV22345678'},NOW+2),evidence=await reviewEvidence(db,'tuition',p.id);
  const decision={action:'reviewSubscription',id:p.id,status:'verified',note:'Matched selected student and amount',...evidence};
  await reject(mutateEngagement(db,admin,{...decision,studentId:student2.id},NOW+3),409);await reject(mutateEngagement(db,admin,{...decision,expectedAmount:300},NOW+3),409);
  assert.equal(await refreshAccess(db,student.id,NOW+3),null);await mutateEngagement(db,admin,decision,NOW+4);
- const access=await refreshAccess(db,student.id,NOW+5);assert.ok(access);assert.equal(await refreshAccess(db,student2.id,NOW+5),null);await reject(mutateEngagement(db,admin,decision,NOW+6),409);assert.equal((await refreshAccess(db,student.id,NOW+7)).expires_at,access.expires_at);
+ const access=await refreshAccess(db,student.id,NOW+5);assert.ok(access);assert.equal(await refreshAccess(db,student2.id,NOW+5),null);await mutateEngagement(db,admin,decision,NOW+6);assert.equal((await refreshAccess(db,student.id,NOW+7)).expires_at,access.expires_at);
  const s=(await readEngagement(db,admin,NOW+8)).subscriptions.find(r=>r.id===p.id);assert.equal(s.student_email,student.email);assert.equal(s.student_class,'Grade 9');assert.equal(s.reviewer_name,admin.name);
 });
 test('rejecting a receipt is audited against its student and grants no access',async()=>{
@@ -1533,6 +1533,41 @@ test('school lists use independent offsets and member search stays within its sc
  const found=await readSchools(db,student,sid,classId,0,NOW,{search:'paged-059@example.test'});assert.equal(found.memberTotal,1);assert.equal(found.members[0].user_id,'paged-059');assert.equal(found.classTotal,1);
  assert.equal((await readSchools(db,student,sid,undefined,0,NOW,{search:student2.email})).memberTotal,0);
  assert.equal((await readSchools(db,student,sid,undefined,0,NOW,{search:'%'})).memberTotal,0);
+});
+
+test('a repeated registration receipt returns its persisted verification status without inserting a payment',async()=>{
+ await admit();const claim={action:'claimRegistrationFee',phone:'0712345678',receipt:'RETRY12345'},p=await mutateRegistrationFee(db,student,claim,NOW+1);
+ assert.equal((await mutateRegistrationFee(db,student,claim,NOW+2)).status,'pending');
+ const decision={action:'reviewRegistrationFee',id:p.id,status:'verified',note:'Matched statement',...await reviewEvidence(db,'registration',p.id)};
+ await mutateRegistrationFee(db,admin,decision,NOW+3);assert.equal((await mutateRegistrationFee(db,student,claim,NOW+4)).status,'verified');assert.equal(db.sqlite.prepare('SELECT COUNT(*) n FROM registration_payments').get().n,1);
+ await reject(mutateRegistrationFee(db,admin,{...decision,status:'rejected'},NOW+5),409);
+});
+test('dashboard overview leaves lesson bodies and unrelated modules unloaded while full lessons remain available',async()=>{
+ await admit();const lesson=await mutateFeature(db,teacher,{action:'createLesson',title:'Deferred body',summary:'Summary',content:'Full content should load only in lesson tools.',classLevel:'grade-9',topic:'Fractions',subject:'mathematics',curriculum:'cbe-junior',price:0},NOW+1);
+ const preview=await readFeatures(db,teacher,NOW+2,{overview:true});assert.ok(preview.lessons.some(l=>l.id===lesson.id));assert.equal(preview.lessons[0].content,undefined);assert.deepEqual(preview.labs,[]);assert.deepEqual(preview.topicLibrary,[]);
+ assert.equal((await readFeatures(db,teacher,NOW+2)).lessons.find(l=>l.id===lesson.id).content,'Full content should load only in lesson tools.');
+});
+test('lightweight exam state defers answer content, activity and the user directory',async()=>{
+ await mutate(db,teacher,{action:'createExam',title:'Deferred exam',description:'',duration:20,startsAt:null,endsAt:null,questions:[{text:'What is 2+2?',choices:['4','5','6','7'],correct:0}]},NOW);const light=await readState(db,admin,NOW,{questions:false,events:false,users:false});assert.ok(light.exams.length);assert.deepEqual(light.exams[0].questions,[]);assert.deepEqual(light.users,[]);assert.deepEqual(light.events,[]);
+});
+
+fs.writeFileSync('.sites-runtime/workspace-route-env.mjs','export const env={};export const auth={identity:null};export async function getChatGPTUser(){return auth.identity}');
+fs.writeFileSync('.sites-runtime/workspace-load-test.mjs',ts.transpileModule(fs.readFileSync('app/workspace-load.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
+let workspaceRouteCode=ts.transpileModule(fs.readFileSync('app/api/workspace/route.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+for(const [name,file] of [['workspace-load','workspace-load'],['chat/service','chat'],['assignments/service','assignments'],['virtual-lab/clips-service','clips-service'],['classroom/access','class-access'],['virtual-lab/service','virtual'],['portals/service','portal'],['engagement/service','engagement'],['lab/service','lab-service'],['service','service']])workspaceRouteCode=workspaceRouteCode.replaceAll("'../../"+name+"'","'./"+file+"-test.mjs'");
+workspaceRouteCode=workspaceRouteCode.replaceAll("'cloudflare:workers'","'./workspace-route-env.mjs'").replaceAll("'../../chatgpt-auth'","'./workspace-route-env.mjs'");fs.writeFileSync('.sites-runtime/workspace-route-test.mjs',workspaceRouteCode);
+const workspaceRoute=await import('../.sites-runtime/workspace-route-test.mjs'),workspaceEnv=await import('../.sites-runtime/workspace-route-env.mjs');
+test('actual dashboard API skips unselected modules and never treats an anonymous request as signed in',async()=>{
+ workspaceEnv.env.DB=db;workspaceEnv.auth.identity=null;
+ assert.equal((await workspaceRoute.GET(new Request('https://test/api/workspace?section=users'))).status,401);
+ workspaceEnv.auth.identity={userId:admin.id,email:admin.email,displayName:admin.name};
+ db.sqlite.exec('ALTER TABLE assignments RENAME TO deliberately_unavailable_assignments');
+ const response=await workspaceRoute.GET(new Request('https://test/api/workspace?section=users'));assert.equal(response.status,200);const data=await response.json();assert.ok(data.users.some(u=>u.id===admin.id));assert.deepEqual(data.assignments,[]);assert.deepEqual(data.lessons,[]);assert.equal(data.section,'users');
+});
+test('actual dashboard API loads assignments on demand and retains student answer-key privacy',async()=>{
+ await admit();await plan();const claim=await mutateEngagement(db,student,{action:'claimSubscription',phone:'0712345678',receipt:'LAZY123456'},NOW);await mutateEngagement(db,admin,{action:'reviewSubscription',id:claim.id,status:'verified',note:'Matched provider',...await reviewEvidence(db,'tuition',claim.id)},NOW);
+ workspaceEnv.env.DB=db;workspaceEnv.auth.identity={userId:student.id,email:student.email,displayName:student.name};
+ const response=await workspaceRoute.GET(new Request('https://test/api/workspace?section=assignments'));assert.equal(response.status,200);const data=await response.json();assert.equal(data.user.id,student.id);assert.deepEqual(data.users,[]);assert.equal(data.section,'assignments');assert.ok(Array.isArray(data.assignments));assert.deepEqual(data.learningVideos,[]);
 });
 
 fs.writeFileSync('.sites-runtime/health-env-test.mjs','export const env={};');

@@ -56,20 +56,20 @@ export async function initializeUser(db:D1Database,identity:{userId:string;email
  }
  return u;
 }
-export async function readState(db:D1Database,u:User,now=Date.now()){
+export async function readState(db:D1Database,u:User,now=Date.now(),options:{questions?:boolean;events?:boolean;users?:boolean}={}){
  u=await authorizedUser(db,u);
  await expireSessions(db,now);
  const student=u.role==='student';
  const examWhere=student?"(e.status='published' OR EXISTS(SELECT 1 FROM sessions s WHERE s.exam_id=e.id AND s.student_id=?)) AND (NOT EXISTS(SELECT 1 FROM assessment_cycles c WHERE c.exam_id=e.id) OR EXISTS(SELECT 1 FROM assessment_cycles c WHERE c.exam_id=e.id AND c.student_id=?))":u.role==='teacher'?'e.teacher_id=?':'1=1';
  const values=student?[u.id,u.id]:u.role==='teacher'?[u.id]:[];
- let exams=await all(db,`SELECT e.*,us.name AS teacher_name FROM exams e JOIN users us ON us.id=e.teacher_id WHERE ${examWhere} ORDER BY e.created_at DESC`,...values);
+ let exams=await all(db,`SELECT e.*,(SELECT COUNT(*) FROM questions qc WHERE qc.exam_id=e.id) AS question_count,us.name AS teacher_name FROM exams e JOIN users us ON us.id=e.teacher_id WHERE ${examWhere} ORDER BY e.created_at DESC`,...values);
  // Answers are never sent to student clients, including after submission.
- const qs=await all(db,`SELECT q.id,q.exam_id,q.position,q.text,q.choices ${student?'':',q.correct'} FROM questions q JOIN exams e ON e.id=q.exam_id WHERE ${examWhere} ORDER BY q.position`,...values);
+ const qs=options.questions===false?[]:await all(db,`SELECT q.id,q.exam_id,q.position,q.text,q.choices ${student?'':',q.correct'} FROM questions q JOIN exams e ON e.id=q.exam_id WHERE ${examWhere} ORDER BY q.position`,...values);
  exams=exams.map(e=>({...e,questions:qs.filter(q=>q.exam_id===e.id).map(q=>({...q,choices:JSON.parse(q.choices)}))}));
  const scope=student?'s.student_id=?':u.role==='teacher'?'e.teacher_id=?':'1=1';
  const sessions=await all(db,`SELECT s.*,us.name AS student_name,e.title AS exam_title FROM sessions s JOIN exams e ON e.id=s.exam_id JOIN users us ON us.id=s.student_id WHERE ${scope} ORDER BY s.started_at DESC`,...(student||u.role==='teacher'?[u.id]:[]));
- const events=await all(db,`SELECT v.*,us.name AS student_name,e.title AS exam_title FROM events v JOIN sessions s ON s.id=v.session_id JOIN exams e ON e.id=s.exam_id JOIN users us ON us.id=s.student_id WHERE ${scope} ORDER BY v.at DESC LIMIT 200`,...(student||u.role==='teacher'?[u.id]:[]));
- return {user:u,exams,sessions:sessions.map(s=>({...s,answers:student?JSON.parse(s.answers):undefined})),events,users:u.role==='admin'?await all(db,'SELECT * FROM users ORDER BY created_at DESC'):[],serverNow:now};
+ const events=options.events===false?[]:await all(db,`SELECT v.*,us.name AS student_name,e.title AS exam_title FROM events v JOIN sessions s ON s.id=v.session_id JOIN exams e ON e.id=s.exam_id JOIN users us ON us.id=s.student_id WHERE ${scope} ORDER BY v.at DESC LIMIT 200`,...(student||u.role==='teacher'?[u.id]:[]));
+ return {user:u,exams,sessions:sessions.map(s=>({...s,answers:student?JSON.parse(s.answers):undefined})),events,users:u.role==='admin'&&options.users!==false?await all(db,'SELECT * FROM users ORDER BY created_at DESC'):[],serverNow:now};
 }
 export async function mutate(db:D1Database,u:User,a:Action,now=Date.now()):Promise<any>{
  u=await authorizedUser(db,u);

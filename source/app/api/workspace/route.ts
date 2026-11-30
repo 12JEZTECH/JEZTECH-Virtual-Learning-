@@ -1,3 +1,4 @@
+import {workspaceLoad,emptyWorkspace} from '../../workspace-load';
 import {ChatAction,mutateChat,readChat} from '../../chat/service';
 import {AssignmentAction,mutateAssignment,readAssignments} from '../../assignments/service';
 import {ClipAction,updateClip} from '../../virtual-lab/clips-service';
@@ -29,7 +30,13 @@ async function handle(req:Request,write:boolean){
   const learnerAccess=user.role==='student'?await refreshAccess(env.DB,user.id):null;
   if(!write&&user.role==='student'&&(!learnerAccess||learnerAccess.expires_at<=Date.now())){await recordAccessBlock(env.DB,user,'subscription_inactive','workspace');try{await requirePaidAccess(env.DB,user)}catch(e){if(!(e instanceof AppError)||e.status!==402)throw e}return response({user,paymentRequired:true,learnerAccess})}
   await requirePaidAccess(env.DB,user);
-  if(!write)return response({accessAlerts:await readAccessAlerts(env.DB,user),...await readState(env.DB,user),...await readFeatures(env.DB,user),...await readEngagement(env.DB,user),...await readPortalAccounts(env.DB,user),...await readVirtual(env.DB,user),...await readAssignments(env.DB,user),...await readChat(env.DB,user),learnerAccess});
+  if(!write){const section=new URL(req.url).searchParams.get('section'),load=workspaceLoad(section);const parts=await Promise.all([
+ readState(env.DB,user,Date.now(),{questions:load.exams,events:load.exams,users:load.users}),
+ load.features&&(section!=='overview'||user.role==='student')?readFeatures(env.DB,user,Date.now(),{overview:section==='overview'}):{},load.engagement?readEngagement(env.DB,user,Date.now(),{overview:section==='overview'}):{},
+ load.accounts?readPortalAccounts(env.DB,user):{},load.virtual?readVirtual(env.DB,user):{},
+ load.assignments?readAssignments(env.DB,user):{},load.chat?readChat(env.DB,user):{},
+ load.alerts?readAccessAlerts(env.DB,user).then(accessAlerts=>({accessAlerts})):{}
+ ]);return response(Object.assign({},emptyWorkspace,...parts,{learnerAccess,section}));}
   const raw=await req.text();if(raw.length>150000)throw new AppError(413,'Request too large');
   let body;try{body=JSON.parse(raw)}catch{throw new AppError(400,'Invalid JSON')}
   const parsed=z.union([ActionSchema,LabActionSchema,EngagementSchema,PortalActionSchema,VirtualAction,ClipAction,AssignmentAction,ChatAction]).safeParse(body);if(!parsed.success)throw new AppError(400,parsed.error.issues.map(i=>i.path.join('.')+': '+i.message).join('; '));
