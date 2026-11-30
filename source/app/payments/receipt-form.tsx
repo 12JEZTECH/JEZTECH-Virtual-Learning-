@@ -3,8 +3,9 @@ import {useEffect,useRef,useState} from 'react';
 import {requestJson} from '../network/request';
 import {receiptInput} from './receipt-input';
 type Saved={id:string;status?:string;alreadyRecorded?:boolean};
-export default function ReceiptForm({purpose,phone='',lessonId,onSaved}:{purpose:'tuition'|'registration'|'lesson';phone?:string;lessonId?:string;onSaved?:()=>void}){
+export default function ReceiptForm({purpose,phone='',lessonId,onSaved,statuses=[]}:{purpose:'tuition'|'registration'|'lesson';phone?:string;lessonId?:string;onSaved?:()=>void;statuses?:{id:string;status:string}[]}){
  const [payer,setPayer]=useState(phone),[receipt,setReceipt]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState<(Saved&{receipt:string})|null>(null);
+ useEffect(()=>{if(!saved)return;const latest=statuses.find(s=>s.id===saved.id);if(latest&&latest.status!==saved.status)setSaved(previous=>previous?{...previous,status:latest.status}:previous)},[statuses,saved?.id,saved?.status]);
  const working=useRef(false),feedback=useRef<HTMLDivElement>(null);
  useEffect(()=>{if(!saved&&!error)return;feedback.current?.focus({preventScroll:true});feedback.current?.scrollIntoView({block:'nearest'})},[saved,error]);
  async function submit(e:React.FormEvent){e.preventDefault();if(working.current)return;setError('');setSaved(null);let evidence;try{evidence=receiptInput(payer,receipt)}catch(e){setError((e as Error).message);return}

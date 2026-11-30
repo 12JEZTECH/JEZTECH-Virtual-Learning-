@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+fs.mkdirSync('.sites-runtime',{recursive:true});
+for(const name of ['request','session-reader'])fs.writeFileSync('.sites-runtime/session-'+name+'.mjs',ts.transpileModule(fs.readFileSync('app/network/'+name+'.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace("'./request'","'./session-request.mjs'"));
+const {SessionReader}=await import('../.sites-runtime/session-session-reader.mjs');
+test('an expired identity pauses repeated polling until explicit recovery',async()=>{let count=0;const reader=new SessionReader(async()=>{count++;return new Response('',{status:401})});await assert.rejects(reader.read('/admissions'),e=>e.status===401);assert.equal(await reader.read('/admissions'),undefined);assert.equal(await reader.read('/overview'),undefined);assert.equal(count,1);reader.resume();await assert.rejects(reader.read('/admissions'),e=>e.status===401);assert.equal(count,2)});
+test('same-screen polling does not cancel a pending read, and a screen switch ignores old data',async()=>{let finish,oldSignal;const reader=new SessionReader(async(url,init)=>{if(url==='/old'){oldSignal=init.signal;return new Promise(resolve=>finish=resolve)}return Response.json({screen:'new'})});const old=reader.read('/old');assert.equal(await reader.read('/old'),undefined);assert.deepEqual(await reader.read('/new'),{screen:'new'});assert.equal(oldSignal.aborted,true);finish(Response.json({screen:'old'}));assert.equal(await old,undefined)});
+test('temporary server failures allow a later read without requiring sign-in',async()=>{let count=0;const reader=new SessionReader(async()=>++count===1?Response.json({error:'Temporarily unavailable'},{status:503}):Response.json({ok:true}));await assert.rejects(reader.read('/data'),/Temporarily unavailable/);assert.deepEqual(await reader.read('/data'),{ok:true})});
