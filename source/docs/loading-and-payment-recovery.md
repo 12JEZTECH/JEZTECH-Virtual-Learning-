@@ -9,3 +9,7 @@ Access, registration and payment forms bound both response headers and bodies. A
 The same learner can resubmit a registration receipt to recover its persisted status, without another payment record. An administrator retrying the exact same student-bound review receives the existing decision; a changed decision, student, amount or receipt is rejected. Audit rows and tuition expiry are not duplicated. Refresh records before repeating a timed-out save.
 
 Production payment-provider setup is unchanged. These corrections do not enable or fabricate live Safaricom confirmation.
+
+## Visible receipt submission
+
+Manual tuition and registration forms display validation errors and persisted receipt confirmation directly beside the submit button, focus that message and scroll it into view. Pasted codes are trimmed and uppercased; the standard `CODE Confirmed` SMS prefix is accepted without truncating the first ten characters of arbitrary input. Saving clears the receipt field only after the server returns its record ID. Optional status refreshes do not delay the saved confirmation. Repeat receipts display their existing status. No live payment is verified from learner input.

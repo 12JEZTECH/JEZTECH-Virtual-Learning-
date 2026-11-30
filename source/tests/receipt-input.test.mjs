@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+fs.mkdirSync('.sites-runtime',{recursive:true});
+fs.writeFileSync('.sites-runtime/receipt-input-test.mjs',ts.transpileModule(fs.readFileSync('app/payments/receipt-input.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText);
+const {receiptInput}=await import('../.sites-runtime/receipt-input-test.mjs');
+test('receipt entry accepts a pasted code without truncating spaces or rejecting lowercase',()=>{assert.deepEqual(receiptInput('+254 712 345 678','  abc1234567  '),{phone:'254712345678',receipt:'ABC1234567'})});
+test('receipt entry extracts only the explicit transaction code at the start of a confirmation SMS',()=>{assert.equal(receiptInput('0712345678','ABC1234567 Confirmed. Ksh200.00 sent.').receipt,'ABC1234567');assert.throws(()=>receiptInput('0712345678','receipt ABC1234567 or XYZ1234567'),/10-character/)});
+test('empty fields and invalid codes produce actionable messages instead of silent browser validation',()=>{assert.throws(()=>receiptInput('','ABC1234567'),/phone used to pay/);assert.throws(()=>receiptInput('0712345678',''),/10-character/);assert.throws(()=>receiptInput('0712345678','1234'),/PIN/)});

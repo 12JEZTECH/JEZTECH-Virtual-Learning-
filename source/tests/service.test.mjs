@@ -1570,6 +1570,18 @@ test('actual dashboard API loads assignments on demand and retains student answe
  const response=await workspaceRoute.GET(new Request('https://test/api/workspace?section=assignments'));assert.equal(response.status,200);const data=await response.json();assert.equal(data.user.id,student.id);assert.deepEqual(data.users,[]);assert.equal(data.section,'assignments');assert.ok(Array.isArray(data.assignments));assert.deepEqual(data.learningVideos,[]);
 });
 
+fs.writeFileSync('.sites-runtime/receipt-scale-stub.mjs','export async function removeScaleParticipant(){throw new Error("Receipt submission must not disconnect classrooms")}');
+let accessRouteCode=ts.transpileModule(fs.readFileSync('app/api/access/route.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+for(const [name,file] of [['live/scale-service','receipt-scale-stub'],['classroom/access','class-access-test'],['engagement/service','engagement-test'],['service','service-test'],['chatgpt-auth','workspace-route-env']])accessRouteCode=accessRouteCode.replaceAll("'../../"+name+"'","'./"+file+".mjs'");
+accessRouteCode=accessRouteCode.replaceAll("'cloudflare:workers'","'./workspace-route-env.mjs'");fs.writeFileSync('.sites-runtime/receipt-access-route.mjs',accessRouteCode);const receiptAccessRoute=await import('../.sites-runtime/receipt-access-route.mjs');
+test('the actual receipt POST persists a pending receipt and a repeat returns the same record',async()=>{
+ await admit();await plan();workspaceEnv.env.DB=db;workspaceEnv.auth.identity={userId:student.id,email:student.email,displayName:student.name};
+ const request=()=>new Request('https://test/api/access',{method:'POST',headers:{origin:'https://test','content-type':'application/json'},body:JSON.stringify({action:'claimSubscription',phone:'0712345678',receipt:'POST123456'})});
+ const response=await receiptAccessRoute.POST(request());assert.equal(response.status,200);const saved=await response.json();assert.ok(saved.id);assert.equal(db.sqlite.prepare('SELECT status FROM subscriptions WHERE id=?').get(saved.id).status,'pending');
+ const retry=await receiptAccessRoute.POST(request());assert.equal(retry.status,200);assert.equal((await retry.json()).id,saved.id);assert.equal(db.sqlite.prepare('SELECT COUNT(*) n FROM subscriptions').get().n,1);
+ workspaceEnv.auth.identity=null;assert.equal((await receiptAccessRoute.POST(request())).status,401);
+});
+
 fs.writeFileSync('.sites-runtime/health-env-test.mjs','export const env={};');
 let schoolHealthCode=ts.transpileModule(fs.readFileSync('app/api/health/route.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replaceAll("'cloudflare:workers'","'./health-env-test.mjs'").replaceAll("'../../payments/service'","'./payment-test.mjs'");fs.writeFileSync('.sites-runtime/school-health-test.mjs',schoolHealthCode);
 const schoolHealthEnv=(await import('../.sites-runtime/health-env-test.mjs')).env,schoolHealth=await import('../.sites-runtime/school-health-test.mjs');
