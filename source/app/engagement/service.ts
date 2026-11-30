@@ -1,13 +1,14 @@
+import {classLevels,subjectsForLevel} from '../teaching/catalog';
 import {paymentReviewFields,reviewStudentPayment} from '../payments/review';
 import {registrationContact} from '../registration/contact';
-import {enrollRegisteredStudent} from '../classroom/enrollment';
+import {enrollRegisteredStudent,levelKey} from '../classroom/enrollment';
 import {orientationAccess,orientationLessonScope} from '../orientation/access';
 import {z} from 'zod';
 import {refreshAccess} from '../classroom/access';
 import {learnerFees,AppError,authorizedUser,admissionApplicant,type User} from '../service';
 const uuid=z.string().uuid();
 export const EngagementSchema=z.discriminatedUnion('action',[
- z.object({action:z.literal('requestAdmission'),fullName:z.string().trim().min(2).max(160).optional(),teacherId:z.string().min(1).max(200),contactMethod:z.enum(['email','phone']).default('phone'),phone:z.string().trim().max(25).default(''),level:z.string().trim().min(1).max(100),registrationPayment:z.object({phone:z.string().trim().min(9).max(25),receipt:z.string().trim().regex(/^[A-Za-z0-9]{10}$/)}).optional(),goals:z.string().trim().min(1).max(1500)}),
+ z.object({action:z.literal('requestAdmission'),fullName:z.string().trim().min(2).max(160).optional(),teacherId:z.string().min(1).max(200).optional(),studySubjects:z.array(z.string().min(1).max(100)).min(1).max(60).optional(),contactMethod:z.enum(['email','phone']).default('phone'),phone:z.string().trim().max(25).default(''),level:z.string().trim().min(1).max(100),registrationPayment:z.object({phone:z.string().trim().min(9).max(25),receipt:z.string().trim().regex(/^[A-Za-z0-9]{10}$/)}).optional(),goals:z.string().trim().min(1).max(1500)}),
  z.object({action:z.literal('reviewAdmission'),studentId:z.string().min(1).max(200),status:z.enum(['approved','rejected']),note:z.string().trim().max(1000)}),
  z.object({action:z.literal('presence'),page:z.string().max(80)}),
  z.object({action:z.literal('hand'),raised:z.boolean(),note:z.string().trim().max(500).default('')}),
@@ -67,9 +68,14 @@ export async function mutateEngagement(db:D1Database,u:User,a:EngagementAction,n
  if(a.action==='buildDailyReports'){if(u.role==='student')throw new AppError(403,'Teacher access required');return maintenance(db,now)}
  if(a.action==='requestAdmission'){
  if(u.role!=='student')throw new AppError(400,'Only learner accounts request admission');const contact=registrationContact(a.contactMethod,a.phone,u.email);
- const t=need(await one(db,"SELECT id FROM users WHERE id=? AND role IN ('admin','teacher') AND disabled=0",a.teacherId));
- const existing=await one(db,'SELECT status,goals,note FROM admissions WHERE student_id=?',u.id);if(existing?.status==='approved'&&!u.disabled&&!(existing.goals==='Conference system testing'&&existing.note==='Conference pass admission'))throw new AppError(409,'You are already admitted');
+ const selected=a.studySubjects?[...new Set(a.studySubjects)].sort():null,level=levelKey(a.level);
+ if(selected&&(!classLevels.some(c=>c.id===level)||selected.some(subject=>!subjectsForLevel(level).some(s=>s.id===subject))))throw new AppError(400,'Choose subjects offered for the selected class');
+ if(!selected&&!a.teacherId)throw new AppError(400,'Choose your class and at least one subject');
+ const t=selected?await one(db,"SELECT u.id FROM users u WHERE u.role IN ('admin','teacher') AND u.disabled=0 AND u.deleted_at IS NULL ORDER BY CASE WHEN EXISTS(SELECT 1 FROM teaching_classes c WHERE c.teacher_id=u.id AND c.class_level=? AND c.subject IN (SELECT value FROM json_each(?))) THEN 0 WHEN u.role='admin' THEN 1 ELSE 2 END,u.created_at,u.id LIMIT 1",level,JSON.stringify(selected)):await one(db,"SELECT id FROM users WHERE id=? AND role IN ('admin','teacher') AND disabled=0 AND deleted_at IS NULL",a.teacherId);
+ if(!t)throw new AppError(409,'An administrator must set up an active teaching account before registrations can be accepted');
+ const existing=await one(db,'SELECT status,goals,note,level,study_subjects FROM admissions WHERE student_id=?',u.id);if(existing?.status==='approved'&&(!selected||levelKey(existing.level)===level&&existing.study_subjects===JSON.stringify(selected))&&!u.disabled&&!(existing.goals==='Conference system testing'&&existing.note==='Conference pass admission'))throw new AppError(409,'You are already admitted');
  const statements=[st(db,"INSERT INTO admissions(student_id,teacher_id,phone,contact_method,level,goals,requested_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(student_id) DO UPDATE SET teacher_id=excluded.teacher_id,phone=excluded.phone,contact_method=excluded.contact_method,level=excluded.level,goals=excluded.goals,status='pending',note='',requested_at=excluded.requested_at,reviewed_at=NULL",u.id,t.id,contact.phone,contact.method,a.level,a.goals,now)];
+ if(selected)statements.push(st(db,'UPDATE admissions SET study_subjects=? WHERE student_id=?',JSON.stringify(selected),u.id));
  if(a.fullName)statements.push(st(db,'UPDATE users SET name=? WHERE id=?',a.fullName,u.id));
  if(a.registrationPayment){
  const payment=z.object({phone:z.string().trim().min(9).max(25),receipt:z.string().trim().regex(/^[A-Za-z0-9]{10}$/)}).safeParse(a.registrationPayment);if(!payment.success)throw new AppError(400,'Enter the 10-character M-Pesa registration transaction code');

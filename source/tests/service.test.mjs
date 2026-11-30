@@ -42,7 +42,7 @@ fs.writeFileSync('.sites-runtime/account-state-test.mjs',ts.transpileModule(fs.r
 const {loadAccount}=await import('../.sites-runtime/account-state-test.mjs');
 fs.writeFileSync('.sites-runtime/portal-test.mjs',ts.transpileModule(fs.readFileSync('app/portals/service.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace("'../registration/contact'","'./registration-contact-test.mjs'").replace("'../service'","'./service-test.mjs'"));
 const {mutatePortal,readPortalAccounts,portalPath,PortalActionSchema}=await import('../.sites-runtime/portal-test.mjs');
-fs.writeFileSync('.sites-runtime/engagement-test.mjs',ts.transpileModule(fs.readFileSync('app/engagement/service.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace("'../payments/review'","'./payment-review-test.mjs'").replace("'../registration/contact'","'./registration-contact-test.mjs'").replace("'../classroom/enrollment'","'./enrollment-test.mjs'").replace("'../orientation/access'","'./orientation-test.mjs'").replace("'../service'","'./service-test.mjs'").replace("'../classroom/access'","'./class-access-test.mjs'"));
+fs.writeFileSync('.sites-runtime/engagement-test.mjs',ts.transpileModule(fs.readFileSync('app/engagement/service.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace("'../teaching/catalog'","'./teaching-catalog-test.mjs'").replace("'../payments/review'","'./payment-review-test.mjs'").replace("'../registration/contact'","'./registration-contact-test.mjs'").replace("'../classroom/enrollment'","'./enrollment-test.mjs'").replace("'../orientation/access'","'./orientation-test.mjs'").replace("'../service'","'./service-test.mjs'").replace("'../classroom/access'","'./class-access-test.mjs'"));
 const {EngagementSchema,mutateEngagement,readEngagement,admissionState,requireAdmitted,maintenance,automationQueue,automate,initializePolicy,grantEarnedCredit,canReadLesson}=await import('../.sites-runtime/engagement-test.mjs');
 for(const [src,out,replacements] of [
  ['app/classroom/preparation.ts','preparation',[["'./enrollment'","'./enrollment-test.mjs'"],["'./lifecycle'","'./lesson-lifecycle-test.mjs'"],["'../service'","'./service-test.mjs'"],["'./access'","'./class-access-test.mjs'"],["'./service'","'./classroom-test.mjs'"]]],
@@ -479,9 +479,11 @@ test('Rejected teacher applications do not grant roles; duplicate applications p
 });
 
 for(const [src,out,replacements] of [
- ['app/hub/service.ts','hub',[["'../classroom/preparation'","'./preparation-test.mjs'"],["'../classroom/enrollment'","'./enrollment-test.mjs'"],["'../classroom/lifecycle'","'./lesson-lifecycle-test.mjs'"],["'../service'","'./service-test.mjs'"],["'../classroom/access'","'./class-access-test.mjs'"],["'../teaching/catalog'","'./teaching-catalog-test.mjs'"],["'../assignments/service'","'./assignments-test.mjs'"]]],
+ ['app/hub/service.ts','hub',[["'../teaching/topic-options'","'./topic-options-test.mjs'"],["'../classroom/preparation'","'./preparation-test.mjs'"],["'../classroom/enrollment'","'./enrollment-test.mjs'"],["'../classroom/lifecycle'","'./lesson-lifecycle-test.mjs'"],["'../service'","'./service-test.mjs'"],["'../classroom/access'","'./class-access-test.mjs'"],["'../teaching/catalog'","'./teaching-catalog-test.mjs'"],["'../assignments/service'","'./assignments-test.mjs'"]]],
  ['app/registration-fee/service.ts','registration-fee',[["'../payments/review'","'./payment-review-test.mjs'"],["'../service'","'./service-test.mjs'"],["'../engagement/service'","'./engagement-test.mjs'"]]],
 ]){let code=ts.transpileModule(fs.readFileSync(src,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;for(const [a,b] of replacements)code=code.replaceAll(a,b);fs.writeFileSync('.sites-runtime/'+out+'-test.mjs',code)}
+let referenceCode=ts.transpileModule(fs.readFileSync('app/curriculum/reference.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replace(/import catalogue from ['"]\.\/reference-topics\.json['"];?/, 'const catalogue='+fs.readFileSync('app/curriculum/reference-topics.json','utf8')+';').replaceAll("'../teaching/catalog'","'./teaching-catalog-test.mjs'");fs.writeFileSync('.sites-runtime/reference-topics-test.mjs',referenceCode);
+fs.writeFileSync('.sites-runtime/topic-options-test.mjs',ts.transpileModule(fs.readFileSync('app/teaching/topic-options.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText.replaceAll("'./catalog'","'./teaching-catalog-test.mjs'").replaceAll("'../curriculum/reference'","'./reference-topics-test.mjs'"));
 const {HubAction,mutateHub,readHub,readDisplay,teachingClassAccess}=await import('../.sites-runtime/hub-test.mjs');
 const {RegistrationAction,mutateRegistrationFee,readRegistrationFees}=await import('../.sites-runtime/registration-fee-test.mjs');
 async function teachingClass(u=teacher,level='grade-9'){return (await mutateHub(db,u,{action:'createTeachingClass',name:'Grade class Mathematics',classLevel:level,subject:'mathematics',topic:'Equations'},NOW)).id}
@@ -1580,6 +1582,48 @@ test('the actual receipt POST persists a pending receipt and a repeat returns th
  const response=await receiptAccessRoute.POST(request());assert.equal(response.status,200);const saved=await response.json();assert.ok(saved.id);assert.equal(db.sqlite.prepare('SELECT status FROM subscriptions WHERE id=?').get(saved.id).status,'pending');
  const retry=await receiptAccessRoute.POST(request());assert.equal(retry.status,200);assert.equal((await retry.json()).id,saved.id);assert.equal(db.sqlite.prepare('SELECT COUNT(*) n FROM subscriptions').get().n,1);
  workspaceEnv.auth.identity=null;assert.equal((await receiptAccessRoute.POST(request())).status,401);
+});
+
+async function chooseStudy(who=student,subjects=['mathematics'],level='Grade 9'){
+ return mutateEngagement(db,who,{action:'requestAdmission',fullName:who.name,phone:'0712345678',level,studySubjects:subjects,goals:'Study selected subjects'},NOW+1);
+}
+test('registration accepts class and subjects without teacher selection and validates the curriculum',async()=>{
+ await teachingClass();await chooseStudy();const saved=db.sqlite.prepare('SELECT * FROM admissions WHERE student_id=?').get(student.id);assert.equal(saved.teacher_id,teacher.id);assert.deepEqual(JSON.parse(saved.study_subjects),['mathematics']);assert.equal(saved.status,'pending');
+ await reject(chooseStudy(student2,['physics'],'Grade 1'),400);await reject(mutateEngagement(db,student2,{action:'requestAdmission',phone:'0712345678',level:'Grade 9',goals:'Study'},NOW),400);
+ const malicious={action:'requestAdmission',phone:'0712345678',level:'Grade 9',studySubjects:['mathematics'],teacherId:other.id,goals:'Study'};await mutateEngagement(db,student2,malicious,NOW+2);assert.equal(db.sqlite.prepare('SELECT teacher_id FROM admissions WHERE student_id=?').get(student2.id).teacher_id,teacher.id);
+});
+test('approved selected subjects enrol across teachers while unrelated subjects and grades stay closed',async()=>{
+ const math=await teachingClass(),english=(await mutateHub(db,other,{action:'createTeachingClass',name:'English grade nine',classLevel:'grade-9',subject:'english',topic:'Reading'},NOW)).id,wrong=await teachingClass(teacher,'grade-8');
+ await chooseStudy(student,['mathematics','english']);await mutateEngagement(db,admin,{action:'reviewAdmission',studentId:student.id,status:'approved',note:'Reviewed selections'},NOW+2);await subscribe();
+ assert.ok(await teachingClassAccess(db,student,math,NOW+8));assert.ok(await teachingClassAccess(db,student,english,NOW+8));await reject(teachingClassAccess(db,student,wrong,NOW+8),403);assert.equal(db.sqlite.prepare('SELECT COUNT(*) n FROM class_enrollments WHERE student_id=?').get(student.id).n,2);
+ assert.equal((await readHub(db,other,english,undefined,NOW+8)).roster[0].student_id,student.id);assert.ok((await liveSnapshot(db,other,english,NOW+8)).members.some(s=>s.student_id===student.id));
+ const profile=await studentSubjects(db,student,student.id,NOW+8);assert.deepEqual(new Set(profile.subjects.map(s=>s.id)),new Set(['mathematics','english']));
+});
+test('student choices do not override staff exemptions or removed enrolments',async()=>{
+ const math=await teachingClass(),english=(await mutateHub(db,other,{action:'createTeachingClass',name:'English selected',classLevel:'grade-9',subject:'english',topic:'Reading'},NOW)).id;
+ await chooseStudy(student,['mathematics','english']);await mutateEngagement(db,admin,{action:'reviewAdmission',studentId:student.id,status:'approved',note:'Reviewed'},NOW+2);await subscribe();
+ await setStudentSubject(db,other,{studentId:student.id,classLevel:'grade-9',subject:'english',status:'exempt'},NOW+7);await reject(teachingClassAccess(db,student,english,NOW+8),403);
+ await reject(setStudentSubject(db,other,{studentId:student.id,classLevel:'grade-9',subject:'mathematics',status:'exempt'},NOW+8),403);
+ await mutateLive(db,teacher,{action:'classEnrollment',classId:math,studentId:student.id,active:false},NOW+9);await (await import('../.sites-runtime/enrollment-test.mjs')).enrollRegisteredStudent(db,student.id,NOW+10);await reject(teachingClassAccess(db,student,math,NOW+11),403);
+});
+test('unselected subjects remain inaccessible and later class creation finds approved selections',async()=>{
+ await chooseStudy();await mutateEngagement(db,admin,{action:'reviewAdmission',studentId:student.id,status:'approved',note:'Reviewed'},NOW+2);await subscribe();
+ const math=await teachingClass(other),english=(await mutateHub(db,teacher,{action:'createTeachingClass',name:'Unselected English',classLevel:'grade-9',subject:'english',topic:'Reading'},NOW+5)).id;
+ assert.ok(await teachingClassAccess(db,student,math,NOW+8));await reject(teachingClassAccess(db,student,english,NOW+8),403);const state=await readHub(db,student,undefined,undefined,NOW+8);assert.equal(state.classes.length,1);assert.equal(state.classes[0].id,math);
+});
+test('changing approved study choices requires new approval and preserves tuition records',async()=>{
+ await chooseStudy();await mutateEngagement(db,admin,{action:'reviewAdmission',studentId:student.id,status:'approved',note:'Reviewed'},NOW+2);const payment=await subscribe();
+ await chooseStudy(student,['english']);assert.equal(db.sqlite.prepare('SELECT status FROM admissions WHERE student_id=?').get(student.id).status,'pending');assert.equal(db.sqlite.prepare('SELECT status FROM subscriptions WHERE id=?').get(payment).status,'verified');
+});
+test('teacher and admin class creation picks an available topic when none is supplied',async()=>{
+ const result=await mutateHub(db,teacher,{action:'createTeachingClass',name:'Automatic Mathematics',classLevel:'grade-9',subject:'mathematics'},NOW);assert.ok(db.sqlite.prepare('SELECT topic FROM teaching_classes WHERE id=?').get(result.id).topic);
+ const input={action:'createTeachingClass',name:'Administrator class',classLevel:'grade-9',subject:'mathematics'};assert.ok((await mutateHub(db,admin,input,NOW)).id);await reject(mutateHub(db,student,input,NOW),403);
+});
+
+test('automatic class topics prefer the creating teacher’s imported outline for that level and subject',async()=>{
+ await mutateFeature(db,teacher,{action:'importTopics',classLevel:'grade-9',subject:'mathematics',topics:[{title:'My reviewed mathematics topic',notes:'Teacher-reviewed notes for class preparation.'}]},NOW);
+ const created=await mutateHub(db,teacher,{action:'createTeachingClass',name:'Imported topic class',classLevel:'grade-9',subject:'mathematics'},NOW+1);assert.equal(db.sqlite.prepare('SELECT topic FROM teaching_classes WHERE id=?').get(created.id).topic,'My reviewed mathematics topic');
+ const separate=await mutateHub(db,other,{action:'createTeachingClass',name:'Different teacher class',classLevel:'grade-9',subject:'mathematics'},NOW+2);assert.notEqual(db.sqlite.prepare('SELECT topic FROM teaching_classes WHERE id=?').get(separate.id).topic,'My reviewed mathematics topic');
 });
 
 fs.writeFileSync('.sites-runtime/health-env-test.mjs','export const env={};');

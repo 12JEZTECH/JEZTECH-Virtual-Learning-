@@ -51,6 +51,7 @@ export const labEntries=sqliteTable('lab_entries',{
  feedback:text('feedback').notNull().default(''),lastSeen:integer('last_seen').notNull(),submittedAt:integer('submitted_at'),version:integer('version').notNull().default(0),
 },t=>[uniqueIndex('one_lab_entry').on(t.labId,t.studentId),index('lab_entries_lab_status').on(t.labId,t.status)]);
 export const admissions=sqliteTable('admissions',{
+ studySubjects:text('study_subjects'),
  contactMethod:text('contact_method').notNull().default('phone'),
  studentId:text('student_id').primaryKey().references(()=>users.id),teacherId:text('teacher_id').notNull().references(()=>users.id),phone:text('phone').notNull(),level:text('level').notNull(),goals:text('goals').notNull(),
  status:text('status').notNull().default('pending'),note:text('note').notNull().default(''),requestedAt:integer('requested_at').notNull(),reviewedAt:integer('reviewed_at'),

@@ -330,6 +330,13 @@
       "when": 1795861622628,
       "tag": "0046_school_tenants",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796018879588,
+      "tag": "0047_student_study_choices",
+      "breakpoints": true
     }
   ]
 }

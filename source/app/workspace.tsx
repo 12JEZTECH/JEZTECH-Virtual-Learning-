@@ -119,7 +119,7 @@ export default function Workspace({portal}:{portal:'admin'|'teacher'|'student'})
  {page==='teacher-pay'&&staff&&<TeacherPay/>}
  {!staff&&page==='overview'&&<Orientation/>}
  {page==='registration-fees'&&<RegistrationFees/>}
- {page==='hub'&&<ClassHub navigate={setPage} lessons={data.lessons}/>}
+ {page==='hub'&&<ClassHub navigate={setPage} lessons={data.lessons} outlines={data.topicLibrary}/>}
  {page==='learners'&&staff&&<Learners data={{...data,serverNow}} run={run} busy={busy}/>}
  {page==='teachers'&&admin&&<Teachers applications={data.teacherApplications||[]} accounts={data.teacherAccounts} manageUser={(id,mode)=>{setManageAccount({id,mode});setPage('users')}} run={run} busy={busy} notify={setToast}/>}
  {page==='users'&&admin&&<UserManagement users={data.users} busy={busy} run={run} initialTarget={manageAccount}/>}
