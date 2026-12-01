@@ -4,6 +4,7 @@ import AccessibilityTools from "./accessibility/tools";
 import AccessBoundary from "./classroom/access-boundary";
 import "./globals.css";
 import "./mobile.css";
+import "./join/join.css";
 import "./chat/lounge.css";
 import "./hub/hub.css";
 import "./student/home.css";
@@ -17,7 +18,8 @@ export const viewport: Viewport = {width:"device-width",initialScale:1,viewportF
 
 export const metadata: Metadata = {
   title: "JEZTECH Learning | Classes, lessons and practicals",
-  description: "Create assessments, take exams, and monitor sessions with verified accounts and shared records.",
+  description: "Teacher-led classes, shared notes, revision and practical learning with JEZTECH Learning.",
+  robots: {index:false,follow:false},
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",
